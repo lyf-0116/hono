@@ -1568,6 +1568,42 @@ describe('Error handle', () => {
       expect(res.headers.get('x-custom')).toBe('custom message')
     })
   })
+
+  describe('Error response headers', () => {
+    it('Should not inherit cache headers when an error is thrown after next()', async () => {
+      const app = new Hono()
+      app.use(async (c, next) => {
+        await next()
+        throw new Error('Error after next()')
+      })
+      app.get('/cached', (c) => {
+        c.header('Cache-Control', 'max-age=60')
+        c.header('Content-Length', '6')
+        return c.text('cached')
+      })
+      const res = await app.request('http://localhost/cached')
+      expect(res.status).toBe(500)
+      expect(await res.text()).toBe('Internal Server Error')
+      expect(res.headers.get('Cache-Control')).toBeNull()
+      expect(res.headers.get('Content-Length')).toBeNull()
+    })
+
+    it('Should not inherit cache headers on error in the single handler path', async () => {
+      const app = new Hono()
+      app.notFound((c) => {
+        c.header('Cache-Control', 'max-age=60')
+        return c.text('Not Found', 404)
+      })
+      app.get('/error', async (c, next) => {
+        await next()
+        throw new Error('Error after next()')
+      })
+      const res = await app.request('http://localhost/error')
+      expect(res.status).toBe(500)
+      expect(await res.text()).toBe('Internal Server Error')
+      expect(res.headers.get('Cache-Control')).toBeNull()
+    })
+  })
 })
 
 describe('Error handling in middleware', () => {

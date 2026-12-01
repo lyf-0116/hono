@@ -417,7 +417,15 @@ class Hono<
 
   #handleError(err: unknown, c: Context<E>): Response | Promise<Response> {
     if (err instanceof Error) {
-      return this.errorHandler(err, c)
+      c.error = err
+      const res = this.errorHandler(err, c)
+      // Apply the same override determination as composed handlers:
+      // the error handler's response always replaces the current one.
+      const finalize = (res: Response): Response => {
+        c.res = res
+        return c.res
+      }
+      return res instanceof Promise ? res.then(finalize) : finalize(res)
     }
     throw err
   }

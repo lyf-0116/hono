@@ -278,6 +278,19 @@ type ResponseOrInit<T extends StatusCode = StatusCode> = ResponseInit<T> | Respo
 
 export const TEXT_PLAIN = 'text/plain; charset=UTF-8'
 
+/**
+ * Headers that describe the body of a specific response.
+ * They are never carried over to another response, since the new body differs.
+ */
+const BODY_HEADERS = ['content-type', 'content-length']
+
+/**
+ * Caching and validation headers of a previous response.
+ * They must not leak into an error response, so that error pages are not cached
+ * by browsers or CDNs.
+ */
+const CACHE_HEADERS = ['cache-control', 'etag', 'expires', 'last-modified']
+
 const setDefaultContentType = (contentType: string, headers?: HeaderRecord): HeaderRecord => {
   return {
     'Content-Type': contentType,
@@ -414,8 +427,12 @@ export class Context<
   set res(_res: Response | undefined) {
     if (this.#res && _res) {
       _res = createResponseInstance(_res.body, _res)
+      const isError = !!this.error
       for (const [k, v] of this.#res.headers.entries()) {
-        if (k === 'content-type') {
+        if (BODY_HEADERS.includes(k)) {
+          continue
+        }
+        if (isError && CACHE_HEADERS.includes(k)) {
           continue
         }
         if (k === 'set-cookie') {
@@ -424,7 +441,7 @@ export class Context<
           for (const cookie of cookies) {
             _res.headers.append('set-cookie', cookie)
           }
-        } else {
+        } else if (!_res.headers.has(k)) {
           _res.headers.set(k, v)
         }
       }
@@ -612,6 +629,15 @@ export class Context<
     headers?: HeaderRecord
   ): Response {
     let responseHeaders = this.#res ? new Headers(this.#res.headers) : this.#preparedHeaders
+
+    if (this.error && responseHeaders) {
+      // Do not inherit caching, validation, and length headers from the
+      // previous response, so that error responses are not cached.
+      responseHeaders = new Headers(responseHeaders)
+      for (const key of [...BODY_HEADERS, ...CACHE_HEADERS]) {
+        responseHeaders.delete(key)
+      }
+    }
 
     if (typeof arg === 'object' && arg.headers) {
       responseHeaders ??= new Headers()

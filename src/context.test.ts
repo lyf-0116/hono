@@ -310,6 +310,38 @@ describe('Context', () => {
     expect(c.res.headers.get('Content-Type')).toBe('application/json')
   })
 
+  it('Should not overwrite existing headers nor carry over content-length when re-assigning Response to `c.res`', () => {
+    c.res = new Response('old body', {
+      headers: {
+        'Content-Length': '8',
+        'X-Custom': 'old',
+      },
+    })
+    c.res = new Response('new', {
+      headers: {
+        'X-Custom': 'new',
+      },
+    })
+    expect(c.res.headers.get('Content-Length')).toBeNull()
+    expect(c.res.headers.get('X-Custom')).toBe('new')
+  })
+
+  it('Should not inherit cache and length headers from the previous response in an error response', () => {
+    c.res = new Response('ok', {
+      headers: {
+        'Cache-Control': 'max-age=60',
+        'Content-Length': '2',
+        ETag: '"etag"',
+      },
+    })
+    c.error = new Error('Something went wrong')
+    const res = c.text('Internal Server Error', 500)
+    expect(res.status).toBe(500)
+    expect(res.headers.get('Cache-Control')).toBeNull()
+    expect(res.headers.get('Content-Length')).toBeNull()
+    expect(res.headers.get('ETag')).toBeNull()
+  })
+
   it('Should return 200 response', async () => {
     const res = c.text('Text')
     expect(res.status).toBe(200)
