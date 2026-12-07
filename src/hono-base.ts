@@ -16,6 +16,7 @@ import type {
   FetchEventLike,
   H,
   HandlerInterface,
+  MergeEnv,
   MergePath,
   MergeSchemaPath,
   MiddlewareHandler,
@@ -234,7 +235,12 @@ class Hono<
   >(
     path: SubPath,
     app: Hono<SubEnv, SubSchema, SubBasePath, SubCurrentPath>
-  ): Hono<E, MergeSchemaPath<SubSchema, MergePath<BasePath, SubPath>> | S, BasePath, CurrentPath> {
+  ): Hono<
+    MergeEnv<E, SubEnv>,
+    MergeSchemaPath<SubSchema, MergePath<BasePath, SubPath>> | S,
+    BasePath,
+    CurrentPath
+  > {
     const subApp = this.basePath(path)
     app.routes.map((r) => {
       let handler
@@ -248,7 +254,12 @@ class Hono<
 
       subApp.#addRoute(r.method, r.path, handler, r.basePath)
     })
-    return this
+    return this as unknown as Hono<
+      MergeEnv<E, SubEnv>,
+      MergeSchemaPath<SubSchema, MergePath<BasePath, SubPath>> | S,
+      BasePath,
+      CurrentPath
+    >
   }
 
   /**
@@ -376,13 +387,7 @@ class Hono<
           const options = optionHandler!(c)
           return Array.isArray(options) ? options : [options]
         }
-      : (c) => {
-          let executionContext: ExecutionContext | undefined = undefined
-          try {
-            executionContext = c.executionCtx
-          } catch {} // Do nothing
-          return [c.env, executionContext]
-        }
+      : (c) => [c.env, c.executionCtx]
     const defaultReplaceRequest = (c: Context): Request => {
       const mountedRoutePath = routePath(c)
       return createMountedRequest(c, mountedRoutePath.replace(/\/?\*$/, ''), mountedRoutePath)

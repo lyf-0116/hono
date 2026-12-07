@@ -580,6 +580,28 @@ describe('Routing', () => {
     })
   })
 
+  describe('Nested route env', () => {
+    it('Should expose Variables and Bindings from the sub app at runtime', async () => {
+      type SubEnv = {
+        Variables: { subVar: string }
+        Bindings: { SUB_BINDING: string }
+      }
+      const sub = new Hono<SubEnv>()
+      sub.use('*', async (c, next) => {
+        c.set('subVar', 'from-sub')
+        await next()
+      })
+      sub.get('/hello', (c) =>
+        c.json({ subVar: c.get('subVar'), binding: c.env.SUB_BINDING })
+      )
+
+      const app = new Hono().route('/v1', sub)
+      const res = await app.request('/v1/hello', undefined, { SUB_BINDING: 'bound' })
+      expect(res.status).toBe(200)
+      expect(await res.json()).toEqual({ subVar: 'from-sub', binding: 'bound' })
+    })
+  })
+
   describe('Grouped route', () => {
     let one: Hono, two: Hono, three: Hono
 

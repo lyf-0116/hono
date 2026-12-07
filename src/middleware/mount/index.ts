@@ -3,7 +3,7 @@
  * Mount Helper for Hono.
  */
 
-import type { Context, ExecutionContext } from '../../context'
+import type { Context } from '../../context'
 import { routePath } from '../../helper/route'
 import type { MiddlewareHandler } from '../../types'
 import { createMountedRequest } from '../../utils/mount'
@@ -26,11 +26,7 @@ const defaultReplaceRequest = (c: Context): Request => {
 }
 
 const defaultGetOptions = (c: Context): unknown[] => {
-  let executionContext: ExecutionContext | undefined = undefined
-  try {
-    executionContext = c.executionCtx
-  } catch {} // Do nothing
-  return [c.env, executionContext]
+  return [c.env, c.executionCtx]
 }
 
 /**

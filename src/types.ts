@@ -2560,6 +2560,36 @@ type ExtractParams<Path extends string> = string extends Path
 
 type FlattenIfIntersect<T> = T extends infer O ? { [K in keyof O]: O[K] } : never
 
+/**
+ * Merges the {@link Env} of a parent application with the `Env` of a sub
+ * application mounted via `app.route()`. The `Bindings` and `Variables` of
+ * both sides are intersected so values declared on the sub application remain
+ * visible on the parent without manual casts. Blank (`{}` / `any`) sides
+ * contribute nothing instead of weakening the result.
+ */
+type MergedBindings<T extends Env, U extends Env> = RemoveBlankRecord<
+  IfAnyThenEmptyObject<T['Bindings']> & IfAnyThenEmptyObject<U['Bindings']>
+>
+type MergedVariables<T extends Env, U extends Env> = RemoveBlankRecord<
+  IfAnyThenEmptyObject<T['Variables']> & IfAnyThenEmptyObject<U['Variables']>
+>
+
+export type MergeEnv<T extends Env, U extends Env> =
+  MergedBindings<T, U> extends never
+    ? MergedVariables<T, U> extends never
+      ? BlankEnv
+      : {
+          Variables: IfAnyThenEmptyObject<T['Variables']> & IfAnyThenEmptyObject<U['Variables']>
+        }
+    : MergedVariables<T, U> extends never
+      ? {
+          Bindings: IfAnyThenEmptyObject<T['Bindings']> & IfAnyThenEmptyObject<U['Bindings']>
+        }
+      : {
+          Bindings: IfAnyThenEmptyObject<T['Bindings']> & IfAnyThenEmptyObject<U['Bindings']>
+          Variables: IfAnyThenEmptyObject<T['Variables']> & IfAnyThenEmptyObject<U['Variables']>
+        }
+
 export type MergeSchemaPath<OrigSchema extends Schema, SubPath extends string> = {
   [P in keyof OrigSchema as MergePath<SubPath, P & string>]: [OrigSchema[P]] extends [
     Record<string, Endpoint>,

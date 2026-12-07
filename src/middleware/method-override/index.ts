@@ -3,7 +3,7 @@
  * Method Override Middleware for Hono.
  */
 
-import type { Context, ExecutionContext } from '../../context'
+import type { Context } from '../../context'
 import type { Hono } from '../../hono'
 import type { MiddlewareHandler } from '../../types'
 import { parseBody } from '../../utils/body'
@@ -160,12 +160,4 @@ export const methodOverride = (options: MethodOverrideOptions): MiddlewareHandle
     await next()
   }
 
-const getExecutionCtx = (c: Context) => {
-  let executionCtx: ExecutionContext | undefined
-  try {
-    executionCtx = c.executionCtx
-  } catch {
-    // Do nothing
-  }
-  return executionCtx
-}
+const getExecutionCtx = (c: Context) => c.executionCtx

@@ -48,6 +48,33 @@ describe('Environment Variables', () => {
   })
 })
 
+describe('executionCtx', () => {
+  it('Should run a background task scheduled with waitUntil after the response', async () => {
+    let finished = false
+    const app = new Hono()
+    app.get('/background', (c) => {
+      c.executionCtx.waitUntil(
+        new Promise<void>((resolve) => {
+          setTimeout(() => {
+            finished = true
+            resolve()
+          }, 10)
+        })
+      )
+      return c.text('accepted')
+    })
+
+    const res = await app.request('/background')
+    expect(res.status).toBe(200)
+    expect(await res.text()).toBe('accepted')
+
+    while (!finished) {
+      await new Promise((resolve) => setTimeout(resolve, 5))
+    }
+    expect(finished).toBe(true)
+  })
+})
+
 describe('Basic Auth Middleware', () => {
   const app = new Hono()
 

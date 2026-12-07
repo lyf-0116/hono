@@ -8,10 +8,12 @@ import { Hono } from './hono'
 import { poweredBy } from './middleware/powered-by'
 import type {
   AddParam,
+  BlankEnv,
   Env,
   ExtractSchema,
   Handler,
   InputToDataByTarget,
+  MergeEnv,
   MergePath,
   MergeSchemaPath,
   MiddlewareHandler,
@@ -4135,5 +4137,75 @@ describe('Routes before .use() with explicit paths (#4388)', () => {
       }
     }
     type verify = Expect<Equal<Expected, Actual>>
+  })
+})
+
+describe('MergeEnv', () => {
+  it('keeps sub application Variables and Bindings visible on the parent', () => {
+    type SubEnv = {
+      Variables: { subVar: string }
+      Bindings: { SUB_BINDING: string }
+    }
+    const sub = new Hono<SubEnv>().get('/', (c) => {
+      expectTypeOf(c.get('subVar')).toEqualTypeOf<string>()
+      expectTypeOf(c.env.SUB_BINDING).toEqualTypeOf<string>()
+      return c.text('sub')
+    })
+
+    const app = new Hono().route('/v1', sub)
+    app.get('/parent', (c) => {
+      expectTypeOf(c.get('subVar')).toEqualTypeOf<string>()
+      expectTypeOf(c.env.SUB_BINDING).toEqualTypeOf<string>()
+      return c.text('parent')
+    })
+  })
+
+  it('merges parent and sub Variables and Bindings together', () => {
+    type ParentEnv = {
+      Variables: { parentVar: number }
+      Bindings: { PARENT_BINDING: boolean }
+    }
+    type SubEnv = {
+      Variables: { subVar: string }
+      Bindings: { SUB_BINDING: string }
+    }
+    const app = new Hono<ParentEnv>().route(
+      '/v1',
+      new Hono<SubEnv>().get('/', (c) => c.text('sub'))
+    )
+    app.get('/parent', (c) => {
+      expectTypeOf(c.get('parentVar')).toEqualTypeOf<number>()
+      expectTypeOf(c.get('subVar')).toEqualTypeOf<string>()
+      expectTypeOf(c.env.PARENT_BINDING).toEqualTypeOf<boolean>()
+      expectTypeOf(c.env.SUB_BINDING).toEqualTypeOf<string>()
+      return c.text('parent')
+    })
+  })
+
+  it('does not add empty Bindings or Variables for blank envs', () => {
+    type Actual = MergeEnv<BlankEnv, BlankEnv>
+    type verify = Expect<Equal<Actual, BlankEnv>>
+
+    const app = new Hono().route('/v1', new Hono())
+    app.get('/parent', (c) => {
+      expectTypeOf(c.get).toBeFunction()
+      return c.text('parent')
+    })
+  })
+
+  it('accumulates envs across chained route() calls', () => {
+    const first = new Hono<{ Variables: { first: string } }>().get('/a', (c) =>
+      c.text(c.get('first'))
+    )
+    const second = new Hono<{ Bindings: { SECOND: number } }>().get('/b', (c) =>
+      c.text(String(c.env.SECOND))
+    )
+
+    const app = new Hono().route('/first', first).route('/second', second)
+    app.get('/parent', (c) => {
+      expectTypeOf(c.get('first')).toEqualTypeOf<string>()
+      expectTypeOf(c.env.SECOND).toEqualTypeOf<number>()
+      return c.text('parent')
+    })
   })
 })

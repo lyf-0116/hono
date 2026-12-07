@@ -52,6 +52,31 @@ export interface ExecutionContext {
 }
 
 /**
+ * Creates an {@link ExecutionContext} fallback for runtimes that do not provide
+ * one, such as the Bun and Node.js servers, or in-memory requests made with
+ * `app.request()` in tests.
+ *
+ * `waitUntil()` keeps the returned promise alive but does not block the
+ * response, so background work scheduled after responding still runs to
+ * completion on every supported runtime. Rejections are surfaced instead of
+ * being swallowed.
+ *
+ * @see {@link https://hono.dev/docs/api/context#executionctx}
+ */
+export const createExecutionContext = (): ExecutionContext => {
+  const waitUntil = (promise: Promise<unknown>): void => {
+    promise.then(undefined, (err) => {
+      console.error(err)
+    })
+  }
+  return {
+    waitUntil,
+    passThroughOnException: () => {},
+    props: {},
+  }
+}
+
+/**
  * Interface for context variable mapping.
  */
 export interface ContextVariableMap {}
@@ -334,6 +359,7 @@ export class Context<
 
   #status: StatusCode | undefined
   #executionCtx: FetchEventLike | ExecutionContext | undefined
+  #fallbackExecutionCtx: ExecutionContext | undefined
   #res: Response | undefined
   #layout: Layout<PropsForRenderer & { Layout: Layout }> | undefined
   #renderer: Renderer | undefined
@@ -386,14 +412,16 @@ export class Context<
    * @see {@link https://hono.dev/docs/api/context#executionctx}
    * The ExecutionContext associated with the current request.
    *
-   * @throws Will throw an error if the context does not have an ExecutionContext.
+   * On runtimes that do not provide an `ExecutionContext` (for example the
+   * Bun and Node.js servers, or in-memory `app.request()` calls), a fallback
+   * created with {@link createExecutionContext} is returned so background work
+   * scheduled via `waitUntil()` keeps working everywhere.
    */
   get executionCtx(): ExecutionContext {
     if (this.#executionCtx) {
       return this.#executionCtx as ExecutionContext
-    } else {
-      throw Error('This context has no ExecutionContext')
     }
+    return (this.#fallbackExecutionCtx ??= createExecutionContext())
   }
 
   /**

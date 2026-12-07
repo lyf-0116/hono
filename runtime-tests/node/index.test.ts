@@ -46,6 +46,59 @@ describe('Environment Variables', () => {
   })
 })
 
+describe('executionCtx', () => {
+  it('Should run a background task scheduled with waitUntil after the response', async () => {
+    let finished = false
+    const app = new Hono()
+    app.get('/background', (c) => {
+      c.executionCtx.waitUntil(
+        new Promise<void>((resolve) => {
+          setTimeout(() => {
+            finished = true
+            resolve()
+          }, 10)
+        })
+      )
+      return c.text('accepted')
+    })
+
+    const agent = createAgent(app)
+    const res = await agent.get('/background')
+    expect(res.status).toBe(200)
+    await expect(res.text()).resolves.toBe('accepted')
+
+    // The background task must complete even though no ExecutionContext is
+    // provided by the Node.js server.
+    while (!finished) {
+      await new Promise((resolve) => setTimeout(resolve, 5))
+    }
+    expect(finished).toBe(true)
+  })
+
+  it('Should keep waitUntil working for in-memory app.request() calls', async () => {
+    let finished = false
+    const app = new Hono()
+    app.get('/background', (c) => {
+      c.executionCtx.waitUntil(
+        new Promise<void>((resolve) => {
+          setTimeout(() => {
+            finished = true
+            resolve()
+          }, 0)
+        })
+      )
+      return c.text('accepted')
+    })
+
+    const res = await app.request('/background')
+    expect(res.status).toBe(200)
+    while (!finished) {
+      await new Promise((resolve) => setTimeout(resolve, 5))
+    }
+    expect(finished).toBe(true)
+  })
+})
+
 describe('Basic Auth Middleware', () => {
   const app = new Hono()
 

@@ -392,9 +392,32 @@ describe('event and executionCtx', () => {
     expect(waitUntil).toHaveBeenCalled()
   })
 
-  it('Should throw an error if accessing c.executionCtx', () => {
+  it('Should return a fallback executionCtx if the context has none', async () => {
     const c = new Context(req)
-    expect(() => c.executionCtx).toThrowError()
+    expect(() => c.executionCtx).not.toThrowError()
+    expect(() => c.executionCtx.passThroughOnException()).not.toThrowError()
+
+    let done = false
+    c.executionCtx.waitUntil(
+      new Promise<void>((resolve) => {
+        setTimeout(() => {
+          done = true
+          resolve()
+        }, 0)
+      })
+    )
+    expect(done).toBe(false)
+    await new Promise((resolve) => setTimeout(resolve, 5))
+    expect(done).toBe(true)
+
+    // The fallback is cached per context.
+    expect(c.executionCtx).toBe(c.executionCtx)
+  })
+
+  it('Should create an independent fallback executionCtx per context', () => {
+    const c1 = new Context(req)
+    const c2 = new Context(req)
+    expect(c1.executionCtx).not.toBe(c2.executionCtx)
   })
 })
 
